@@ -1148,6 +1148,7 @@ function semView(m, day) {
       return Promise.all([svc.getCharacteristic(SEM_NOTIFY), svc.getCharacteristic(SEM_WRITE)]);
     }).then(function (ch) {
       tx = ch[1];
+      var semDumps = 0, semLastHex = {}, semLastAt = {};
       var handler = function (ev) {
         var v = ev.target.value;
         var bytes = Array.prototype.slice.call(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
@@ -1156,6 +1157,14 @@ function semView(m, day) {
         try { frames = asm.push(bytes); } catch (x) { log('Stecker Auswertung: ' + explain(x)); return; }
         frames.forEach(function (f) {
           if (!dumped[f.cmd]) { dumped[f.cmd] = true; log('Stecker Befehl 0x' + f.cmd.toString(16) + ' (' + f.data.length + ' Byte): ' + hexOf(f.data)); }
+          /* Zur Auswertung: Messwerte und Tagesverlauf bei jeder Änderung ins Protokoll (höchstens alle 20 s, max. 40 Einträge) */
+          if ((f.cmd === 0x04 || f.cmd === 0x0A) && semDumps < 40) {
+            var hx = hexOf(f.data), nowT = Date.now();
+            if (hx !== semLastHex[f.cmd] && nowT - (semLastAt[f.cmd] || 0) >= 20000) {
+              semLastHex[f.cmd] = hx; semLastAt[f.cmd] = nowT; semDumps++;
+              log('Stecker 0x' + f.cmd.toString(16) + (f.newHw ? ' (neu)' : '') + ': ' + hx);
+            }
+          }
           if (f.cmd === 0x17) {
             if (f.data[0] === 0) {
               log('Stecker: angemeldet');
