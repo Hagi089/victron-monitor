@@ -77,10 +77,11 @@ Stufe ist `''`, `'warn'` (gelb) oder `'bad'` (rot). **Der erste Eintrag in `metr
 ### Voltcraft SEM6000
 - Dienst `FFF0`, Write `FFF3`, Notify `FFF4`.
 - Rahmen `0F | Länge | Befehl (2) | Daten | Prüfsumme | FF FF`, Prüfsumme = `(Summe Befehl+Daten + 1) & FF`.
-- Ablauf: Anmeldung mit PIN (`0x17`), dann alle 2 s Messwerte (`0x04`), jede Minute 24-h-Verlauf (`0x0A`).
-- Messwerte: an/aus, mW (3), V (1), mA (2), Hz (1), [2 Byte unbekannt], Gesamt Wh (4).
+- Ablauf: Anmeldung mit PIN (`0x17`), dann alle 2 s Messwerte (`0x04`), jede Minute 24-h-Verlauf (`0x0A`) und 12-Monats-Verlauf (`0x0C`).
+- Messwerte: an/aus, mW (3), V (1), mA (2), Hz (1), [2 Byte unbekannt], 4 Byte „Gesamt“. Dieses Feld enthält beim Gerät des Nutzers keinen Verbrauch in Wh (bleibt bei 1, auch unter Last) und wird nicht angezeigt.
 - Eigenheit neuerer Hardware: Längenbyte bei Messwerten um 2 zu klein, wird erkannt.
-- 24-h-Verlauf: 24 × 2 Byte Wh, ältester zuerst; „Heute“ = letzte (Stunde + 1) Werte.
+- 24-h-Verlauf: 24 × 2 Byte Wh, ältester zuerst; „Heute“ = letzte (Stunde + 1) Werte. Mit echten Daten unter Last bestätigt (Dezember 2026).
+- 12-Monats-Verlauf (`0f 05 0c 00 00 00 0d ff ff`): 12 Werte in Wh, ältester zuerst, je 4 Byte (bei 36 Byte Antwort 3 Byte). **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“.
 - Erkennung am Namen: `voltcraft`, `sem6` oder „230V“ im Namen.
 
 ## 5. Anzeige- und Rechenregeln (vom Nutzer festgelegt, nicht ohne Rückfrage ändern)
@@ -91,7 +92,7 @@ Stufe ist `''`, `'warn'` (gelb) oder `'bad'` (rot). **Der erste Eintrag in `metr
 - **Zell-Wächter LiFePO4** je Zelle: unter Last < 3,0 V rot; in Ruhe (mindestens 5 min unter 0,5 A) < 3,2 V rot; Hysterese 0,05 V. Bei Alarm werden alle Werte der Kachel rot, die Kachel bekommt einen roten Rahmen und die Warnung steht darunter.
 - **Bezeichnungen:** „Rest nutzbar“, „Zell-Delta“, „Rest von 200 Ah“, „Verbraucht“, „Ertrag heute“ (kommt vom Regler, setzt sich nachts zurück).
 - **Ladezustände deutsch:** Laden (Bulk), Konstantspannung (Absorption), Erhaltungsladung (Float), Lagerung, Batterieschutz (BatterySafe), Sparmodus, Fehler, Aus.
-- **Stecker-Kachel:** Leistung, Spannung, Strom, Heute, Gesamt; Zustand an/aus; Frequenz als Hinweis.
+- **Stecker-Kachel:** Leistung, Spannung, Strom, Heute, Gesamt (Summe 12-Monats-Verlauf); Zustand an/aus; Frequenz als Hinweis.
 
 ## 6. Aussehen
 
@@ -121,7 +122,7 @@ Stufe ist `''`, `'warn'` (gelb) oder `'bad'` (rot). **Der erste Eintrag in `metr
 1. Niemals Schlüssel oder PIN ins Repo – es ist öffentlich. Auch nicht in Tests, Commits oder Screenshots (Tests nutzen nur Testschlüssel).
 2. CSP bleibt streng (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; …`): keine Inline-Skripte, keine `style="…"`-Attribute, keine Netzwerkzugriffe, keine CDNs oder fremden Schriften. Stil-Eigenschaften per JavaScript (CSSOM, z. B. Balkenbreite) sind erlaubt.
 3. Nur `textContent`, nie `innerHTML`, `eval` oder `document.write`.
-4. Akku nur lesen: `isAllowedBmsRequest` erlaubt nur die zwei festen Anfragen. Stecker: `isAllowedSemRequest` erlaubt nur Anmeldung mit der eigenen PIN, Messwerte und Tagesverbrauch. Niemals erweitern (beide Geräte kennen Schalt- und Schreibbefehle).
+4. Akku nur lesen: `isAllowedBmsRequest` erlaubt nur die zwei festen Anfragen. Stecker: `isAllowedSemRequest` erlaubt nur Anmeldung mit der eigenen PIN, Messwerte, 24-h- und 12-Monats-Verlauf (alles nur lesend). Niemals erweitern (beide Geräte kennen Schalt- und Schreibbefehle).
 5. Anti-Framing am Anfang der IIFE beibehalten.
 6. Alles aus localStorage über `own()` lesen.
 7. Nach Änderungen Unit-Tests und Pentest laufen lassen.
@@ -131,13 +132,13 @@ Restrisiken außerhalb des Codes: GitHub-Konto (Zwei-Faktor-Anmeldung), gemeinsa
 ## 9. Tests
 
 ```sh
-node tests/unit.js                                  # 35 Unit-Tests
+node tests/unit.js                                  # 40 Unit-Tests
 NODE_PATH=$(npm root -g) node tests/pentest.js      # 17 Sicherheitsprüfungen
 python3 tests/screenshots.py /tmp/obelix            # Screenshots
 ```
 
-- **Unit-Tests** prüfen Solar, SmartShunt (Rest nutzbar, Farben, Restlaufzeit), Ladegerät, JBD-Rahmen, Lithium-Farben, Zell-Wächter (Last, Ruhe, Hysterese, Lesefehler), SEM6000 (PIN-Rahmen, neue Hardware, Messwerte, Tagesverbrauch) und Eingabeprüfung.
-- **Pentest** (Ports 8711/8712): Laden mit CSP ohne Fehler, Entschlüsselung, Akku-Daten, Stile; bösartiger Gerätename nur als Text; kein Prototype Pollution; kaputte Speicherdaten; Akku nur zwei Lese-Anfragen; Stecker nur erlaubte Befehle; CSP blockiert Inline-Skript, fremdes Skript, Datenabfluss per Bild und fetch, Inline-Stile; Hell/Dunkel; Umbenennen; Einbetten in fremde Seite.
+- **Unit-Tests** prüfen Solar, SmartShunt (Rest nutzbar, Farben, Restlaufzeit), Ladegerät, JBD-Rahmen, Lithium-Farben, Zell-Wächter (Last, Ruhe, Hysterese, Lesefehler), SEM6000 (PIN-Rahmen, neue Hardware, Messwerte, Tagesverbrauch, Jahresverlauf/Gesamt) und Eingabeprüfung.
+- **Pentest** (Ports 8711/8712): Laden mit CSP ohne Fehler, Entschlüsselung, Akku-Daten, Stile; bösartiger Gerätename nur als Text; kein Prototype Pollution; kaputte Speicherdaten; Akku nur zwei Lese-Anfragen; Stecker nur erlaubte Befehle (Anmeldung, Messwerte, Tages- und Jahresverlauf); CSP blockiert Inline-Skript, fremdes Skript, Datenabfluss per Bild und fetch, Inline-Stile; Hell/Dunkel; Umbenennen; Einbetten in fremde Seite.
 - **Screenshots** nutzen `tests/mock-bt.js`. Szenario `normal` oder `low` (AGM 12 % nutzbar, Lithium 12 % mit Zell-Alarm).
 
 ## 10. Arbeitsablauf
@@ -156,6 +157,6 @@ python3 tests/screenshots.py /tmp/obelix            # Screenshots
 
 ## 12. Offen
 
-- Stecker „Heute“ und „Gesamt“ mit Verbraucher gegen die Voltcraft-App vergleichen (Reihenfolge der 24-h-Werte noch ungeprüft).
+- Stecker „Gesamt“ (Summe 12-Monats-Verlauf) gegen „Gesamtenergieverbrauch“ der Voltcraft-App prüfen; Format der 0x0C-Antwort am echten Gerät bestätigen (Protokollzeilen „Stecker 0xc“).
 - Optional: Stecker-PIN in den Konfigurations-Export aufnehmen (Entscheidung des Nutzers offen).
 - Neues Aussehen auf dem echten iPad prüfen.

@@ -321,6 +321,7 @@ function semFrame(body) {
 }
 var SEM_REQ_MEASURE = semFrame([0x04, 0x00, 0x00, 0x00]);
 var SEM_REQ_DAY = semFrame([0x0A, 0x00, 0x00, 0x00]);
+var SEM_REQ_YEAR = semFrame([0x0C, 0x00, 0x00, 0x00]);
 function cleanPin(s) {
   var p = String(s === undefined || s === null ? '' : s).replace(/\s/g, '');
   return /^[0-9]{4}$/.test(p) ? p : null;
@@ -393,17 +394,35 @@ function decodeSemDay(d, hourNow) {
   for (var h = 23 - hourNow; h < 24; h++) { today += vals[h]; }
   return { hours: vals, todayWh: today };
 }
+/* Verbrauch der letzten 12 Monate (Befehl 0C 00): 12 Werte in Wh, ältester zuerst.
+   Je Wert 4 Byte (bei 36 Byte Antwort 3 Byte). Gesamt = Summe der 12 Monate. */
+function decodeSemYear(d) {
+  var per = d.length >= 48 ? 4 : (d.length >= 36 ? 3 : 0);
+  if (!per) { return null; }
+  var start = d.length - 12 * per, vals = [], sum = 0;
+  for (var i = 0; i < 12; i++) {
+    var v = 0;
+    for (var k = 0; k < per; k++) { v = v * 256 + d[start + i * per + k]; }
+    vals.push(v); sum += v;
+  }
+  return { months: vals, totalWh: sum };
+}
 function fmtEnergy(wh) {
   return wh < 1000 ? [fmtDE(wh, 0), 'Wh'] : [fmtDE(wh / 1000, 2), 'kWh'];
 }
-function semView(m, day) {
+function semView(m, day, year) {
   var met = [];
   met.push(['Leistung', fmtDE(m.w, m.w < 10 ? 1 : 0), 'W']);
   met.push(['Spannung', fmtDE(m.v, 0), 'V']);
   met.push(['Strom', fmtDE(m.a, 2), 'A']);
   var t = day ? fmtEnergy(day.todayWh) : ['–', ''];
   met.push(['Heute', t[0], t[1]]);
-  var g = m.totalWh === null ? ['–', ''] : [fmtDE(m.totalWh / 1000, 2), 'kWh'];
+  /* Gesamt aus dem 12-Monats-Verlauf; nie weniger als „Heute“ (der Monatswert kann etwas nachlaufen) */
+  var g = ['–', ''];
+  if (year) {
+    var tot = Math.max(year.totalWh, day ? day.todayWh : 0);
+    g = [fmtDE(tot / 1000, tot < 10000 ? 3 : 2), 'kWh'];
+  }
   met.push(['Gesamt', g[0], g[1]]);
   return {
     stateText: m.on ? 'an' : 'aus', stateLevel: m.on ? 'ok' : '',
@@ -952,6 +971,7 @@ function semView(m, day) {
   function bmsTeardown(rec) {
     clearInterval(rec.poll); rec.poll = null;
     clearTimeout(rec.pollCells); rec.pollCells = null;
+    clearTimeout(rec.pollYear); rec.pollYear = null;
     if (rec.bmsChar && rec.bmsHandler) {
       try { rec.bmsChar.removeEventListener('characteristicvaluechanged', rec.bmsHandler); } catch (e) { /* egal */ }
     }
@@ -974,7 +994,7 @@ function semView(m, day) {
   function isAllowedSemRequest(arr, pin) {
     var a = Array.prototype.join.call(arr, ',');
     var login = semLoginFrame(pin);
-    return a === SEM_REQ_MEASURE.join(',') || a === SEM_REQ_DAY.join(',') || (!!login && a === login.join(','));
+    return a === SEM_REQ_MEASURE.join(',') || a === SEM_REQ_DAY.join(',') || a === SEM_REQ_YEAR.join(',') || (!!login && a === login.join(','));
   }
   function bmsWrite(rec, tx, arr) {
     var ok = rec.kind === 'sem' ? isAllowedSemRequest(arr, rec.pin) : isAllowedBmsRequest(arr);
@@ -1138,6 +1158,8 @@ function semView(m, day) {
         rec.semDayAt = now;
         clearTimeout(rec.pollCells);
         rec.pollCells = setTimeout(function () { bmsWrite(rec, tx, SEM_REQ_DAY); }, 700);
+        clearTimeout(rec.pollYear);
+        rec.pollYear = setTimeout(function () { bmsWrite(rec, tx, SEM_REQ_YEAR); }, 1400);
       }
     }
     return pre.then(function () {
@@ -1158,7 +1180,7 @@ function semView(m, day) {
         frames.forEach(function (f) {
           if (!dumped[f.cmd]) { dumped[f.cmd] = true; log('Stecker Befehl 0x' + f.cmd.toString(16) + ' (' + f.data.length + ' Byte): ' + hexOf(f.data)); }
           /* Zur Auswertung: Messwerte und Tagesverlauf bei jeder Änderung ins Protokoll (höchstens alle 20 s, max. 40 Einträge) */
-          if ((f.cmd === 0x04 || f.cmd === 0x0A) && semDumps < 40) {
+          if ((f.cmd === 0x04 || f.cmd === 0x0A || f.cmd === 0x0C) && semDumps < 40) {
             var hx = hexOf(f.data), nowT = Date.now();
             if (hx !== semLastHex[f.cmd] && nowT - (semLastAt[f.cmd] || 0) >= 20000) {
               semLastHex[f.cmd] = hx; semLastAt[f.cmd] = nowT; semDumps++;
@@ -1188,13 +1210,17 @@ function semView(m, day) {
             var dd = decodeSemDay(f.data, new Date().getHours());
             if (dd) { rec.semDay = dd; } else { log('Stecker: Tagesdaten zu kurz (' + f.data.length + ' Byte)'); }
           }
+          if (f.cmd === 0x0C) {
+            var yy = decodeSemYear(f.data);
+            if (yy) { rec.semYear = yy; } else { log('Stecker: Jahresdaten zu kurz (' + f.data.length + ' Byte)'); }
+          }
           if (f.cmd === 0x04) {
             var m = decodeSemMeasure(f.data, f.newHw);
             if (!m) { log('Stecker: Messwerte zu kurz (' + f.data.length + ' Byte)'); return; }
             rec.semMeasure = m;
           }
           if (rec.semMeasure) {
-            rec.readout = semView(rec.semMeasure, rec.semDay);
+            rec.readout = semView(rec.semMeasure, rec.semDay, rec.semYear);
             rec.keyState = 'ok';
             rec.unsupported = null;
             rec.pktAt = Date.now();

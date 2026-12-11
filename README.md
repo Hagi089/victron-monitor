@@ -32,6 +32,6 @@ python3 tests/screenshots.py /tmp/obelix            # Screenshots mit simulierte
 - Schlüssel und PIN bleiben nur im Browser des Geräts (localStorage). Niemals Schlüssel oder PIN in dieses Repo schreiben, es ist öffentlich. `obelix-config.json` nicht teilen.
 - Content-Security-Policy: nur eigene Skripte und Stile, keine Netzwerkverbindungen, keine fremden Inhalte.
   Deshalb keine Inline-Skripte, keine `style="…"`-Attribute und keine externen Bibliotheken einbauen.
-- Der Akku erhält ausschließlich die zwei festen Lese-Anfragen (`isAllowedBmsRequest`), der Stecker nur Anmeldung, Messwerte und Tagesverbrauch (`isAllowedSemRequest`). Schalten und Schreibbefehle sind blockiert.
+- Der Akku erhält ausschließlich die zwei festen Lese-Anfragen (`isAllowedBmsRequest`), der Stecker nur Anmeldung, Messwerte sowie Tages- und Jahresverlauf (`isAllowedSemRequest`). Schalten und Schreibbefehle sind blockiert.
 - Gerätenamen kommen per Funk und gelten als fremde Eingabe: Ausgabe nur über `textContent`, nie über `innerHTML`.
 - Die Seite startet nicht, wenn sie in eine fremde Seite eingebettet wird.

@@ -92,6 +92,7 @@
         } else {
           if (a[2] === 0x17) { send(semF([0x17, 0x00, 0x00])); }
           else if (a[2] === 0x04) { var mw = 412000, ma = 1860; send(semF([0x04, 0x00, 1, (mw >> 16) & 255, (mw >> 8) & 255, mw & 255, 231, ma >> 8, ma & 255, 50, 0, 0, 0, 0, 0x96, 0xD1])); }
+          else if (a[2] === 0x0C) { var y = []; for (var q = 0; q < 12; q++) { y.push(0, 0, q === 11 ? 0x9b : (q === 10 ? 0x96 : 0), q === 11 ? 0x40 : 0); } send(semF([0x0C, 0x00].concat(y))); }
           else if (a[2] === 0x0A) { var h = []; for (var k = 0; k < 24; k++) { h.push(0, k > 23 - new Date().getHours() - 1 ? 70 : 0); } send(semF([0x0A, 0x00].concat(h))); }
         }
         return Promise.resolve();

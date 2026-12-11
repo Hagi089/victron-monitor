@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const pure = src.slice(src.indexOf('/* PURE-BEGIN */'), src.indexOf('/* PURE-END */'));
-const P = new Function(pure + '\nreturn { decodeSolarView, decodeBattery, decodeCharger, JbdAssembler, decodeJbdBasic, decodeJbdCells, jbdView, cellCheck, semFrame, semLoginFrame, SemAssembler, decodeSemMeasure, decodeSemDay, semView, cleanKey, cleanPin, CHARGE_STATE, usableLevel };')();
+const P = new Function(pure + '\nreturn { decodeSolarView, decodeBattery, decodeCharger, JbdAssembler, decodeJbdBasic, decodeJbdCells, jbdView, cellCheck, semFrame, semLoginFrame, SemAssembler, decodeSemMeasure, decodeSemDay, decodeSemYear, semView, cleanKey, cleanPin, CHARGE_STATE, usableLevel };')();
 let n = 0, bad = 0;
 function eq(name, a, b) { n++; const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) { bad++; console.log('FEHLER ' + name + ': ' + JSON.stringify(a) + ' statt ' + JSON.stringify(b)); } }
 function setBits(b, off, k, val) { for (let i = 0; i < k; i++) { const p = off + i; if (Math.floor(val / 2 ** i) % 2) b[p >> 3] |= 1 << (p & 7); } }
@@ -76,7 +76,15 @@ const meas = P.decodeSemMeasure(sf[0].data, sf[0].newHw);
 eq('SEM Messwerte', [meas.on, meas.w, meas.v, meas.a, meas.hz, meas.totalWh], [true, 412, 231, 1.86, 50, 38609]);
 const hours = []; for (let i = 0; i < 24; i++) hours.push(0, i >= 20 ? 100 : 0);
 eq('SEM Heute (Stunde 3 → letzte 4 Werte)', P.decodeSemDay(hours, 3).todayWh, 400);
-eq('SEM Ansicht', P.semView(meas, { todayWh: 400 }).metrics.map(x => x[1] + ' ' + x[2]), ['412 W', '231 V', '1,86 A', '400 Wh', '38,61 kWh']);
+eq('SEM Ansicht ohne Jahresdaten', P.semView(meas, { todayWh: 400 }).metrics.map(x => x[1] + ' ' + x[2]), ['412 W', '231 V', '1,86 A', '400 Wh', '– ']);
+/* Jahresverlauf: 12 × 4 Byte Wh, ältester zuerst */
+const yr = []; for (let i = 0; i < 12; i++) yr.push(0, 0, i === 11 ? 0x01 : 0, i === 11 ? 0x19 : (i === 10 ? 5 : 0));
+const year = P.decodeSemYear(yr);
+eq('SEM Jahr Summe', [year.months[11], year.months[10], year.totalWh], [281, 5, 286]);
+eq('SEM Jahr 3 Byte', P.decodeSemYear(new Array(35).fill(0).concat([0x10])).totalWh, 16);
+eq('SEM Jahr zu kurz', P.decodeSemYear([1, 2, 3]), null);
+eq('SEM Gesamt aus Jahr', P.semView(meas, { todayWh: 281 }, year).metrics[4].slice(1, 3), ['0,286', 'kWh']);
+eq('SEM Gesamt nie unter Heute', P.semView(meas, { todayWh: 400 }, year).metrics[4][1], '0,400');
 
 /* Eingaben */
 eq('Schlüssel säubern', P.cleanKey(' 0F1E 2D3C4B5A69788796A5B4C3D2E1F0 '), '0f1e2d3c4b5a69788796a5b4c3d2e1f0');
