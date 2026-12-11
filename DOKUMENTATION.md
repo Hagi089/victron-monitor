@@ -81,7 +81,7 @@ Stufe ist `''`, `'warn'` (gelb) oder `'bad'` (rot). **Der erste Eintrag in `metr
 - Messwerte: an/aus, mW (3), V (1), mA (2), Hz (1), [2 Byte unbekannt], 4 Byte „Gesamt“. Dieses Feld enthält beim Gerät des Nutzers keinen Verbrauch in Wh (bleibt bei 1, auch unter Last) und wird nicht angezeigt.
 - Eigenheit neuerer Hardware: Längenbyte bei Messwerten um 2 zu klein, wird erkannt.
 - 24-h-Verlauf: 24 × 2 Byte Wh, ältester zuerst; „Heute“ = letzte (Stunde + 1) Werte. Mit echten Daten unter Last bestätigt (Dezember 2026).
-- 12-Monats-Verlauf (`0f 05 0c 00 00 00 0d ff ff`): 12 Werte in Wh, ältester zuerst, je 4 Byte (bei 36 Byte Antwort 3 Byte). **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“.
+- 12-Monats-Verlauf (`0f 05 0c 00 00 00 0d ff ff`): 12 Werte, ältester zuerst, je 4 Byte: 3 Byte ganze Wh + 1 Byte Bruchteil (1/256 Wh); am echten Gerät geprüft (`00 02 92 00` = 658 Wh, passend zum Stundenverlauf). Bei 36 Byte Antwort 3 Byte ganze Wh. **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“.
 - Erkennung am Namen: `voltcraft`, `sem6` oder „230V“ im Namen.
 
 ## 5. Anzeige- und Rechenregeln (vom Nutzer festgelegt, nicht ohne Rückfrage ändern)
@@ -132,7 +132,7 @@ Restrisiken außerhalb des Codes: GitHub-Konto (Zwei-Faktor-Anmeldung), gemeinsa
 ## 9. Tests
 
 ```sh
-node tests/unit.js                                  # 40 Unit-Tests
+node tests/unit.js                                  # 42 Unit-Tests
 NODE_PATH=$(npm root -g) node tests/pentest.js      # 17 Sicherheitsprüfungen
 python3 tests/screenshots.py /tmp/obelix            # Screenshots
 ```
@@ -157,6 +157,6 @@ python3 tests/screenshots.py /tmp/obelix            # Screenshots
 
 ## 12. Offen
 
-- Stecker „Gesamt“ (Summe 12-Monats-Verlauf) gegen „Gesamtenergieverbrauch“ der Voltcraft-App prüfen; Format der 0x0C-Antwort am echten Gerät bestätigen (Protokollzeilen „Stecker 0xc“).
+- Stecker „Gesamt“ (Summe 12-Monats-Verlauf) gegen „Gesamtenergieverbrauch“ der Voltcraft-App prüfen; die App zeigte am 11.12. weniger (0,449 kWh) als Stunden- und Jahresverlauf des Steckers (≈ 0,66 kWh) – Ursache offen.
 - Optional: Stecker-PIN in den Konfigurations-Export aufnehmen (Entscheidung des Nutzers offen).
 - Neues Aussehen auf dem echten iPad prüfen.

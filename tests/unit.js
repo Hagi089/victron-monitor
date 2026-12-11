@@ -78,7 +78,11 @@ const hours = []; for (let i = 0; i < 24; i++) hours.push(0, i >= 20 ? 100 : 0);
 eq('SEM Heute (Stunde 3 → letzte 4 Werte)', P.decodeSemDay(hours, 3).todayWh, 400);
 eq('SEM Ansicht ohne Jahresdaten', P.semView(meas, { todayWh: 400 }).metrics.map(x => x[1] + ' ' + x[2]), ['412 W', '231 V', '1,86 A', '400 Wh', '– ']);
 /* Jahresverlauf: 12 × 4 Byte Wh, ältester zuerst */
-const yr = []; for (let i = 0; i < 12; i++) yr.push(0, 0, i === 11 ? 0x01 : 0, i === 11 ? 0x19 : (i === 10 ? 5 : 0));
+/* echte Antwort vom Gerät des Nutzers (11.12.2026, 23:42): nur der aktuelle Monat belegt, 00 02 92 00 = 658 Wh */
+const real = new Array(44).fill(0).concat([0x00, 0x02, 0x92, 0x00]);
+eq('SEM Jahr echtes Gerät', P.decodeSemYear(real).totalWh, 658);
+eq('SEM Jahr Bruchteil', P.decodeSemYear(new Array(44).fill(0).concat([0x00, 0x02, 0x3d, 0x80])).totalWh, 573.5);
+const yr = []; for (let i = 0; i < 12; i++) yr.push(0, i === 11 ? 0x01 : 0, i === 11 ? 0x19 : (i === 10 ? 5 : 0), 0);
 const year = P.decodeSemYear(yr);
 eq('SEM Jahr Summe', [year.months[11], year.months[10], year.totalWh], [281, 5, 286]);
 eq('SEM Jahr 3 Byte', P.decodeSemYear(new Array(35).fill(0).concat([0x10])).totalWh, 16);

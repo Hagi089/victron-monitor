@@ -394,15 +394,17 @@ function decodeSemDay(d, hourNow) {
   for (var h = 23 - hourNow; h < 24; h++) { today += vals[h]; }
   return { hours: vals, todayWh: today };
 }
-/* Verbrauch der letzten 12 Monate (Befehl 0C 00): 12 Werte in Wh, ältester zuerst.
-   Je Wert 4 Byte (bei 36 Byte Antwort 3 Byte). Gesamt = Summe der 12 Monate. */
+/* Verbrauch der letzten 12 Monate (Befehl 0C 00): 12 Werte, ältester zuerst.
+   Je Wert 4 Byte: 3 Byte ganze Wh + 1 Byte Bruchteil (1/256 Wh), am echten Gerät geprüft
+   (00 02 92 00 = 658 Wh, passend zum Stundenverlauf). Bei 36 Byte Antwort 3 Byte ganze Wh.
+   Gesamt = Summe der 12 Monate. */
 function decodeSemYear(d) {
   var per = d.length >= 48 ? 4 : (d.length >= 36 ? 3 : 0);
   if (!per) { return null; }
   var start = d.length - 12 * per, vals = [], sum = 0;
   for (var i = 0; i < 12; i++) {
-    var v = 0;
-    for (var k = 0; k < per; k++) { v = v * 256 + d[start + i * per + k]; }
+    var o = start + i * per;
+    var v = d[o] * 65536 + d[o + 1] * 256 + d[o + 2] + (per === 4 ? d[o + 3] / 256 : 0);
     vals.push(v); sum += v;
   }
   return { months: vals, totalWh: sum };
