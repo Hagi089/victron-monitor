@@ -16,13 +16,15 @@ Strom-Monitor fürs Wohnmobil als einfache Webseite. Zeigt live per Bluetooth di
 | `theme.js` | Hell/Dunkel vor dem ersten Zeichnen |
 | `tests/` | Unit-Tests, Pentest, Screenshot-Skript mit simulierten Geräten |
 | `DOKUMENTATION.md` | Ausführliche Entwicklerdokumentation |
+| `docs/SEM6000.md` | Voltcraft-Protokoll, Logik für „Heute“ und „Gesamt“, echte Rahmen |
+| `CLAUDE.md` | Arbeitsregeln für die Weiterentwicklung |
 
 Kein Build, keine Abhängigkeiten. Deploy = Push auf `main` (GitHub Pages).
 
 ## Tests
 
 ```sh
-node tests/unit.js                                  # Rechenregeln und Protokolle
+node tests/unit.js                                  # 50 Unit-Tests: Rechenregeln und Protokolle
 NODE_PATH=$(npm root -g) node tests/pentest.js      # 17 Sicherheitsprüfungen (Playwright)
 python3 tests/screenshots.py /tmp/obelix            # Screenshots mit simulierten Geräten
 ```

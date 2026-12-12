@@ -1189,7 +1189,7 @@ function semView(m, day, year) {
       return Promise.all([svc.getCharacteristic(SEM_NOTIFY), svc.getCharacteristic(SEM_WRITE)]);
     }).then(function (ch) {
       tx = ch[1];
-      var semDumps = 0, semLastHex = {}, semLastAt = {}, badLogged = 0;
+      var badLogged = 0;
       var handler = function (ev) {
         var v = ev.target.value;
         var bytes = Array.prototype.slice.call(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
@@ -1200,14 +1200,6 @@ function semView(m, day, year) {
         if (asm.bad > badBefore && badLogged < 8) { badLogged++; log('Stecker: Daten verworfen (Prüfsumme), Meldung: ' + hexOf(bytes)); }
         frames.forEach(function (f) {
           if (!dumped[f.cmd]) { dumped[f.cmd] = true; log('Stecker Befehl 0x' + f.cmd.toString(16) + ' (' + f.data.length + ' Byte): ' + hexOf(f.data)); }
-          /* Zur Auswertung: Tages- und Jahresverlauf bei jeder Änderung ins Protokoll (höchstens alle 20 s, max. 40 Einträge) */
-          if ((f.cmd === 0x0A || f.cmd === 0x0C) && semDumps < 40) {
-            var hx = hexOf(f.data), nowT = Date.now();
-            if (hx !== semLastHex[f.cmd] && nowT - (semLastAt[f.cmd] || 0) >= 20000) {
-              semLastHex[f.cmd] = hx; semLastAt[f.cmd] = nowT; semDumps++;
-              log('Stecker 0x' + f.cmd.toString(16) + (f.newHw ? ' (neu)' : '') + ': ' + hx);
-            }
-          }
           if (f.loose && !(rec.semLooseLogged || {})[f.cmd]) {
             rec.semLooseLogged = rec.semLooseLogged || {}; rec.semLooseLogged[f.cmd] = true;
             log('Stecker: ' + (f.cmd === 0x0A ? 'Tages' : 'Jahres') + 'verlauf mit abweichender Prüfsumme angenommen (Eigenheit des Geräts)');

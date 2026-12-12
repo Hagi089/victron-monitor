@@ -1,6 +1,6 @@
 # Obelix Strom Dashboard – Entwicklerdokumentation
 
-Stand: November 2026 (neues Aussehen „hell & klar“, deutsche Ladezustände, Tests im Repo).
+Stand: 12. Dezember 2026 – Endstand. Alle sechs Geräte laufen, Voltcraft „Heute“ und „Gesamt“ stimmen mit der Voltcraft-App überein.
 
 ## 1. Zweck
 
@@ -42,7 +42,7 @@ Die Kachelnamen sind eigene Anzeigenamen (`victron-names`), die BLE-Namen bleibe
 - `decodeSolar`/`decodeSolarView`, `decodeBattery`, `decodeCharger`, `decodeAny` – Victron-Datensätze
 - `counterBlock`, `decryptPayload` – AES-128-CTR über WebCrypto
 - `JbdAssembler`, `decodeJbdBasic`, `decodeJbdCells`, `cellCheck`, `jbdView` – Lithium-Akku
-- `semFrame`, `semLoginFrame`, `SemAssembler`, `decodeSemMeasure`, `decodeSemDay`, `semView` – Zwischenstecker
+- `semFrame`, `semLoginFrame`, `SemAssembler`, `decodeSemMeasure`, `decodeSemDay`, `decodeSemYear`, `semView` – Zwischenstecker
 - `cleanKey`, `cleanPin`, `fmtDE`, `usableLevel`, `CHARGE_STATE`
 
 Alle Ansichten liefern dieselbe Form:
@@ -81,7 +81,10 @@ Stufe ist `''`, `'warn'` (gelb) oder `'bad'` (rot). **Der erste Eintrag in `metr
 - Messwerte: an/aus, mW (3), V (1), mA (2), Hz (1), [2 Byte unbekannt], 4 Byte „Gesamt“. Dieses Feld enthält beim Gerät des Nutzers keinen Verbrauch in Wh (bleibt bei 1, auch unter Last) und wird nicht angezeigt.
 - Eigenheit neuerer Hardware: Längenbyte bei Messwerten um 2 zu klein, wird erkannt.
 - 24-h-Verlauf: 24 × 2 Byte Wh, ältester zuerst; „Heute“ = letzte (Stunde + 1) Werte. Mit echten Daten unter Last bestätigt (Dezember 2026).
-- 12-Monats-Verlauf (`0f 05 0c 00 00 00 0d ff ff`): 12 Werte, ältester zuerst, je 4 Byte: 3 Byte ganze Wh + 1 Byte Bruchteil (1/256 Wh); am echten Gerät geprüft (`00 02 92 00` = 658 Wh, passend zum Stundenverlauf). Bei 36 Byte Antwort 3 Byte ganze Wh. **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“. Eigenheit des Geräts: Bei Tages- (0A) und Jahresverlauf (0C) stimmt die Prüfsumme oft nicht; das Gerät rechnet offenbar einen nicht mitgeschickten Wert mit ein (Ringpuffer). Beispiele: Jahr `…00 13 1e 00` → `6f` statt `3e`, Tag `…00 c6 00 ef` → `7b` statt `d6`. Die Seite nimmt 0A/0C-Rahmen deshalb auch ohne passende Prüfsumme an, aber nur bei Länge `0x33` und Endmarke `FF FF` direkt danach; Stundenwerte über 4000 Wh gelten als unbrauchbar. Gegenprobe am 12.12.2026: Monatswert 4894 Wh = Summe des 24-h-Verlaufs.
+- 12-Monats-Verlauf: 12 Werte, ältester zuerst, je 4 Byte: 3 Byte ganze Wh + 1 Byte Bruchteil (1/256 Wh); bei 36 Byte Antwort 3 Byte ganze Wh. **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“.
+- **Falsche Prüfsumme bei 0A/0C (Eigenheit des Geräts):** Das Gerät rechnet einen nicht mitgeschickten Wert ein (Ringpuffer). Die Seite nimmt 0A/0C-Rahmen deshalb auch ohne passende Prüfsumme an, aber nur bei Länge `0x33` und Endmarke `FF FF` direkt danach. Messwerte und Anmeldung mit falscher Prüfsumme werden weiter verworfen. Stundenwerte über 4000 Wh gelten als unbrauchbar.
+- Gegenprobe 12.12.2026: Monatswert = Summe der Stundenwerte (4894 Wh um 9:41, 7356 Wh um 19:32), Werte stimmen mit der Voltcraft-App überein.
+- Alle Details, Rohdaten und Beispielrahmen: [`docs/SEM6000.md`](docs/SEM6000.md).
 - Erkennung am Namen: `voltcraft`, `sem6` oder „230V“ im Namen.
 
 ## 5. Anzeige- und Rechenregeln (vom Nutzer festgelegt, nicht ohne Rückfrage ändern)
@@ -155,8 +158,13 @@ python3 tests/screenshots.py /tmp/obelix            # Screenshots
 - Gerätenamen kommen manchmal erst mit einem späteren Advertisement; `onAdv` bevorzugt `ev.name`.
 - Automatisches Verbinden über `getDevices`. In Chrome auf Android muss dafür unter `chrome://flags` „Web Bluetooth new permissions backend“ aktiv sein.
 
-## 12. Offen
+## 12. Diagnose
 
-- Stecker „Gesamt“ (Summe 12-Monats-Verlauf) gegen „Gesamtenergieverbrauch“ der Voltcraft-App prüfen; die App zeigte am 11.12. weniger (0,449 kWh) als Stunden- und Jahresverlauf des Steckers (≈ 0,66 kWh) – Ursache offen.
+Der Knopf „Diagnose“ zeigt das Protokoll. Für den Stecker stehen dort: erste Antwort je Befehl als Hex, verworfene Rahmen (Prüfsumme, max. 8), einmalig der Hinweis auf angenommene 0A/0C-Rahmen mit abweichender Prüfsumme und eine Meldung, wenn die Jahresabfrage dreimal ohne gültige Antwort bleibt.
+
+Bekannt: Nach einem Neustart oder Stromausfall des Steckers können gespeicherte Stunden fehlen (beobachtet 11.12.2026, 18–23 Uhr, auch in der Voltcraft-App).
+
+## 13. Offen
+
+- Neues Aussehen auf dem echten iPad (Bluefy, Safari 15) prüfen.
 - Optional: Stecker-PIN in den Konfigurations-Export aufnehmen (Entscheidung des Nutzers offen).
-- Neues Aussehen auf dem echten iPad prüfen.
