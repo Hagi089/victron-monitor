@@ -110,6 +110,16 @@ const rd = new P.SemAssembler().push(realDay);
 eq('SEM Tag echter Rahmen', rd.length === 1 ? P.decodeSemDay(rd[0].data, 23).hours.reduce((a, b) => a + b, 0) : null, 4894);
 eq('SEM Messung mit falscher Prüfsumme wird verworfen', new P.SemAssembler().push([0x0f, 0x0f, 0x04, 0x00, 1, 0x10, 0xb0, 0x5b, 0xe5, 0x12, 0xdd, 0x32, 1, 0, 0, 0, 0x11, 0x1d, 0x57, 0xff, 0xff]).length, 0);
 
+/* echter Tagesrahmen 12.12.2026 19:32 mit falscher Prüfsumme (7b statt d6) und Jahr derselben Minute (bd statt e5) */
+const dayBad = [0x0f, 0x33, 0x0a, 0x00, ...'00 00 00 00 00 01 04 5e 04 2c 03 6c 00 af 00 cc 00 b2 00 c1 00 cc 00 9f 00 cd 03 34 01 ff 00 bb 00 8e 00 be 00 9b 00 bb 00 b9 00 a1 00 c6 00 ef'.split(' ').map(x => parseInt(x, 16)), 0x7b, 0xff, 0xff];
+const yearBad = [0x0f, 0x33, 0x0c, 0x00, ...new Array(45).fill(0), 0x1c, 0xbc, 0x00, 0xbd, 0xff, 0xff];
+const ba = new P.SemAssembler(); let bg = [];
+for (let i = 0; i < dayBad.length; i += 20) bg = bg.concat(ba.push(dayBad.slice(i, i + 20)));
+bg = bg.concat(ba.push(yearBad));
+eq('SEM Tag+Jahr echte Rahmen (Prüfsumme falsch)', bg.length === 2 ? [bg[0].loose, P.decodeSemDay(bg[0].data, 19).todayWh, P.decodeSemYear(bg[1].data).totalWh] : null, [true, 6237, 7356]);
+eq('SEM Tag unplausibel (> 4000 Wh/h) verworfen', P.decodeSemDay([0x10, 0x00].concat(new Array(46).fill(0)), 5), null);
+eq('SEM Messung ohne FF FF nicht lose angenommen', new P.SemAssembler().push([0x0f, 0x33, 0x0a, 0x00, ...new Array(48).fill(0), 0x99, 0x0f, 0x00]).length, 0);
+
 /* Eingaben */
 eq('Schlüssel säubern', P.cleanKey(' 0F1E 2D3C4B5A69788796A5B4C3D2E1F0 '), '0f1e2d3c4b5a69788796a5b4c3d2e1f0');
 eq('Schlüssel zu kurz', P.cleanKey('abc'), null);

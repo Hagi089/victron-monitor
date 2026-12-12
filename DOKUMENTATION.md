@@ -81,7 +81,7 @@ Stufe ist `''`, `'warn'` (gelb) oder `'bad'` (rot). **Der erste Eintrag in `metr
 - Messwerte: an/aus, mW (3), V (1), mA (2), Hz (1), [2 Byte unbekannt], 4 Byte „Gesamt“. Dieses Feld enthält beim Gerät des Nutzers keinen Verbrauch in Wh (bleibt bei 1, auch unter Last) und wird nicht angezeigt.
 - Eigenheit neuerer Hardware: Längenbyte bei Messwerten um 2 zu klein, wird erkannt.
 - 24-h-Verlauf: 24 × 2 Byte Wh, ältester zuerst; „Heute“ = letzte (Stunde + 1) Werte. Mit echten Daten unter Last bestätigt (Dezember 2026).
-- 12-Monats-Verlauf (`0f 05 0c 00 00 00 0d ff ff`): 12 Werte, ältester zuerst, je 4 Byte: 3 Byte ganze Wh + 1 Byte Bruchteil (1/256 Wh); am echten Gerät geprüft (`00 02 92 00` = 658 Wh, passend zum Stundenverlauf). Bei 36 Byte Antwort 3 Byte ganze Wh. **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“. Eigenheit des Geräts: Die Prüfsumme der Jahresantwort ist falsch (echter Rahmen: Daten `…00 13 1e 00`, Prüfsumme `6f` statt `3e`). Die Seite nimmt 0C-Rahmen deshalb auch ohne passende Prüfsumme an, aber nur bei Länge `0x33` und Endmarke `FF FF` direkt danach. Gegenprobe am 12.12.2026: Monatswert 4894 Wh = Summe des 24-h-Verlaufs.
+- 12-Monats-Verlauf (`0f 05 0c 00 00 00 0d ff ff`): 12 Werte, ältester zuerst, je 4 Byte: 3 Byte ganze Wh + 1 Byte Bruchteil (1/256 Wh); am echten Gerät geprüft (`00 02 92 00` = 658 Wh, passend zum Stundenverlauf). Bei 36 Byte Antwort 3 Byte ganze Wh. **„Gesamt“ = Summe der 12 Monate**, mindestens aber „Heute“. Eigenheit des Geräts: Bei Tages- (0A) und Jahresverlauf (0C) stimmt die Prüfsumme oft nicht; das Gerät rechnet offenbar einen nicht mitgeschickten Wert mit ein (Ringpuffer). Beispiele: Jahr `…00 13 1e 00` → `6f` statt `3e`, Tag `…00 c6 00 ef` → `7b` statt `d6`. Die Seite nimmt 0A/0C-Rahmen deshalb auch ohne passende Prüfsumme an, aber nur bei Länge `0x33` und Endmarke `FF FF` direkt danach; Stundenwerte über 4000 Wh gelten als unbrauchbar. Gegenprobe am 12.12.2026: Monatswert 4894 Wh = Summe des 24-h-Verlaufs.
 - Erkennung am Namen: `voltcraft`, `sem6` oder „230V“ im Namen.
 
 ## 5. Anzeige- und Rechenregeln (vom Nutzer festgelegt, nicht ohne Rückfrage ändern)
@@ -132,7 +132,7 @@ Restrisiken außerhalb des Codes: GitHub-Konto (Zwei-Faktor-Anmeldung), gemeinsa
 ## 9. Tests
 
 ```sh
-node tests/unit.js                                  # 47 Unit-Tests
+node tests/unit.js                                  # 50 Unit-Tests
 NODE_PATH=$(npm root -g) node tests/pentest.js      # 17 Sicherheitsprüfungen
 python3 tests/screenshots.py /tmp/obelix            # Screenshots
 ```

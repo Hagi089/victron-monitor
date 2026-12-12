@@ -353,10 +353,11 @@ SemAssembler.prototype.push = function (bytes) {
     }
     /* Prüfsumme passt (noch) nicht und es fehlen Bytes für die +2-Variante: auf die nächste Meldung warten */
     if (!hit && this.buf.length < need + 2) { break; }
-    /* Jahresverlauf (0C): das Gerät des Nutzers schickt hier eine falsche Prüfsumme
-       (echter Rahmen 11.12.2026: …00 13 1e 00 | 6f statt 3e). Angenommen wird er nur bei passender Länge
-       (48 Datenbyte) und Endmarke FF FF direkt dahinter. */
-    var loose = !hit && this.buf[2] === 0x0C && this.buf[1] === 0x33 &&
+    /* Tages- (0A) und Jahresverlauf (0C): das Gerät rechnet in die Prüfsumme offenbar einen Wert mit ein,
+       der nicht mitgeschickt wird (Ringpuffer). Beispiele: Jahr …00 13 1e 00 | 6f statt 3e,
+       Tag …00 c6 00 ef | 7b statt d6. Angenommen wird so ein Rahmen nur bei passender Länge
+       (48 Datenbyte) und Endmarke FF FF direkt dahinter; die Werte werden danach auf Plausibilität geprüft. */
+    var loose = !hit && (this.buf[2] === 0x0C || this.buf[2] === 0x0A) && this.buf[1] === 0x33 &&
       this.buf.length >= need + 2 && this.buf[need] === 0xFF && this.buf[need + 1] === 0xFF;
     if (loose) { hit = need; this.loose = (this.loose || 0) + 1; }
     if (hit) {
@@ -396,7 +397,12 @@ function decodeSemDay(d, hourNow) {
   if (d.length < 48) { return null; }
   var vals = [];
   var start = d.length - 48;
-  for (var i = 0; i < 24; i++) { vals.push((d[start + 2 * i] << 8) | d[start + 2 * i + 1]); }
+  for (var i = 0; i < 24; i++) {
+    var hv = (d[start + 2 * i] << 8) | d[start + 2 * i + 1];
+    /* mehr als 4000 Wh in einer Stunde schafft der Stecker (max. 3680 W) nicht: Daten unbrauchbar */
+    if (hv > 4000) { return null; }
+    vals.push(hv);
+  }
   var today = 0;
   for (var h = 23 - hourNow; h < 24; h++) { today += vals[h]; }
   return { hours: vals, todayWh: today };
@@ -1202,6 +1208,10 @@ function semView(m, day, year) {
               log('Stecker 0x' + f.cmd.toString(16) + (f.newHw ? ' (neu)' : '') + ': ' + hx);
             }
           }
+          if (f.loose && !(rec.semLooseLogged || {})[f.cmd]) {
+            rec.semLooseLogged = rec.semLooseLogged || {}; rec.semLooseLogged[f.cmd] = true;
+            log('Stecker: ' + (f.cmd === 0x0A ? 'Tages' : 'Jahres') + 'verlauf mit abweichender Prüfsumme angenommen (Eigenheit des Geräts)');
+          }
           if (f.cmd === 0x17) {
             if (f.data[0] === 0) {
               log('Stecker: angemeldet');
@@ -1226,7 +1236,6 @@ function semView(m, day, year) {
             if (dd) { rec.semDay = dd; } else { log('Stecker: Tagesdaten zu kurz (' + f.data.length + ' Byte)'); }
           }
           if (f.cmd === 0x0C) {
-            if (f.loose && !rec.semLooseLogged) { rec.semLooseLogged = true; log('Stecker: Jahresverlauf mit abweichender Prüfsumme angenommen (Eigenheit des Geräts)'); }
             rec.semYearAsked = 0;
             var yy = decodeSemYear(f.data);
             if (yy) { rec.semYear = yy; } else { log('Stecker: Jahresdaten zu kurz (' + f.data.length + ' Byte)'); }
