@@ -353,10 +353,16 @@ SemAssembler.prototype.push = function (bytes) {
     }
     /* Prüfsumme passt (noch) nicht und es fehlen Bytes für die +2-Variante: auf die nächste Meldung warten */
     if (!hit && this.buf.length < need + 2) { break; }
+    /* Jahresverlauf (0C): das Gerät des Nutzers schickt hier eine falsche Prüfsumme
+       (echter Rahmen 11.12.2026: …00 13 1e 00 | 6f statt 3e). Angenommen wird er nur bei passender Länge
+       (48 Datenbyte) und Endmarke FF FF direkt dahinter. */
+    var loose = !hit && this.buf[2] === 0x0C && this.buf[1] === 0x33 &&
+      this.buf.length >= need + 2 && this.buf[need] === 0xFF && this.buf[need + 1] === 0xFF;
+    if (loose) { hit = need; this.loose = (this.loose || 0) + 1; }
     if (hit) {
       var f = this.buf.slice(0, hit);
       this.buf = this.buf.slice(hit);
-      out.push({ cmd: f[2], sub: f[3], data: f.slice(4, hit - 1), newHw: hit !== need });
+      out.push({ cmd: f[2], sub: f[3], data: f.slice(4, hit - 1), newHw: hit !== need, loose: loose });
     } else {
       this.bad += 1;
       this.buf.shift();
@@ -1220,6 +1226,7 @@ function semView(m, day, year) {
             if (dd) { rec.semDay = dd; } else { log('Stecker: Tagesdaten zu kurz (' + f.data.length + ' Byte)'); }
           }
           if (f.cmd === 0x0C) {
+            if (f.loose && !rec.semLooseLogged) { rec.semLooseLogged = true; log('Stecker: Jahresverlauf mit abweichender Prüfsumme angenommen (Eigenheit des Geräts)'); }
             rec.semYearAsked = 0;
             var yy = decodeSemYear(f.data);
             if (yy) { rec.semYear = yy; } else { log('Stecker: Jahresdaten zu kurz (' + f.data.length + ' Byte)'); }

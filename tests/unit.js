@@ -99,6 +99,17 @@ const yBody = [0x0C, 0x00, ...new Array(40).fill(0), 0x00, 0x11, 0x2b, 0x00, 0x0
   eq('SEM Jahr in Häppchen' + (short ? ' (kurze Länge)' : ''), got.length === 1 ? P.decodeSemYear(got[0].data).totalWh : null, 0x112b + 0x125d + 0.5);
 });
 
+/* echter Jahresrahmen vom 12.12.2026 09:41 mit falscher Prüfsumme (6f) – wird über Länge und FF FF angenommen */
+const realYear = [0x0f, 0x33, 0x0c, 0x00, ...new Array(45).fill(0), 0x13, 0x1e, 0x00, 0x6f, 0xff, 0xff];
+const ra = new P.SemAssembler(); let rg = [];
+for (let i = 0; i < realYear.length; i += 20) rg = rg.concat(ra.push(realYear.slice(i, i + 20)));
+eq('SEM Jahr echter Rahmen (Prüfsumme falsch)', rg.length === 1 ? [rg[0].loose, P.decodeSemYear(rg[0].data).totalWh] : null, [true, 4894]);
+/* echter Tagesrahmen derselben Minute: Summe der 24 Stunden = 4894 Wh = Monatswert */
+const realDay = [0x0f, 0x33, 0x0a, 0x00, ...new Array(25).fill(0), 0x01, 0x04, 0x5e, 0x04, 0x2c, 0x03, 0x6c, 0x00, 0xaf, 0x00, 0xcc, 0x00, 0xb2, 0x00, 0xc1, 0x00, 0xcc, 0x00, 0x9f, 0x00, 0xcd, 0x02, 0x01, 0x36, 0xff, 0xff];
+const rd = new P.SemAssembler().push(realDay);
+eq('SEM Tag echter Rahmen', rd.length === 1 ? P.decodeSemDay(rd[0].data, 23).hours.reduce((a, b) => a + b, 0) : null, 4894);
+eq('SEM Messung mit falscher Prüfsumme wird verworfen', new P.SemAssembler().push([0x0f, 0x0f, 0x04, 0x00, 1, 0x10, 0xb0, 0x5b, 0xe5, 0x12, 0xdd, 0x32, 1, 0, 0, 0, 0x11, 0x1d, 0x57, 0xff, 0xff]).length, 0);
+
 /* Eingaben */
 eq('Schlüssel säubern', P.cleanKey(' 0F1E 2D3C4B5A69788796A5B4C3D2E1F0 '), '0f1e2d3c4b5a69788796a5b4c3d2e1f0');
 eq('Schlüssel zu kurz', P.cleanKey('abc'), null);
