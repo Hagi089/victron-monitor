@@ -132,7 +132,7 @@ Restrisiken außerhalb des Codes: GitHub-Konto (Zwei-Faktor-Anmeldung), gemeinsa
 ## 9. Tests
 
 ```sh
-node tests/unit.js                                  # 42 Unit-Tests
+node tests/unit.js                                  # 44 Unit-Tests
 NODE_PATH=$(npm root -g) node tests/pentest.js      # 17 Sicherheitsprüfungen
 python3 tests/screenshots.py /tmp/obelix            # Screenshots
 ```

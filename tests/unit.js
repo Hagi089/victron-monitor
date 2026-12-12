@@ -90,6 +90,15 @@ eq('SEM Jahr zu kurz', P.decodeSemYear([1, 2, 3]), null);
 eq('SEM Gesamt aus Jahr', P.semView(meas, { todayWh: 281 }, year).metrics[4].slice(1, 3), ['0,286', 'kWh']);
 eq('SEM Gesamt nie unter Heute', P.semView(meas, { todayWh: 400 }, year).metrics[4][1], '0,400');
 
+/* Jahresantwort in 20-Byte-Häppchen, einmal mit richtiger und einmal mit um 2 zu kleiner Länge */
+function semRaw(body, short) { let sm = 1; body.forEach(x => { sm += x; }); return [0x0F, body.length + 1 - (short ? 2 : 0), ...body, sm & 255, 0xFF, 0xFF]; }
+const yBody = [0x0C, 0x00, ...new Array(40).fill(0), 0x00, 0x11, 0x2b, 0x00, 0x00, 0x12, 0x5d, 0x80];
+[false, true].forEach(short => {
+  const sa = new P.SemAssembler(), raw = semRaw(yBody, short), got = [];
+  for (let i = 0; i < raw.length; i += 20) got.push(...sa.push(raw.slice(i, i + 20)));
+  eq('SEM Jahr in Häppchen' + (short ? ' (kurze Länge)' : ''), got.length === 1 ? P.decodeSemYear(got[0].data).totalWh : null, 0x112b + 0x125d + 0.5);
+});
+
 /* Eingaben */
 eq('Schlüssel säubern', P.cleanKey(' 0F1E 2D3C4B5A69788796A5B4C3D2E1F0 '), '0f1e2d3c4b5a69788796a5b4c3d2e1f0');
 eq('Schlüssel zu kurz', P.cleanKey('abc'), null);

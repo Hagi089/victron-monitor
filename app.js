@@ -351,7 +351,8 @@ SemAssembler.prototype.push = function (bytes) {
       for (var k = 2; k < n - 1; k++) { sum += this.buf[k]; }
       if ((sum & 0xFF) === this.buf[n - 1]) { hit = n; }
     }
-    if (!hit && this.buf.length < need + 2 && this.buf[2] === 0x04) { break; }
+    /* Prüfsumme passt (noch) nicht und es fehlen Bytes für die +2-Variante: auf die nächste Meldung warten */
+    if (!hit && this.buf.length < need + 2) { break; }
     if (hit) {
       var f = this.buf.slice(0, hit);
       this.buf = this.buf.slice(hit);
@@ -1161,7 +1162,11 @@ function semView(m, day, year) {
         clearTimeout(rec.pollCells);
         rec.pollCells = setTimeout(function () { bmsWrite(rec, tx, SEM_REQ_DAY); }, 700);
         clearTimeout(rec.pollYear);
-        rec.pollYear = setTimeout(function () { bmsWrite(rec, tx, SEM_REQ_YEAR); }, 1400);
+        rec.pollYear = setTimeout(function () {
+          rec.semYearAsked = (rec.semYearAsked || 0) + 1;
+          if (rec.semYearAsked === 3) { log('Stecker: keine gültige Antwort auf die Jahresabfrage (3 Versuche)'); }
+          bmsWrite(rec, tx, SEM_REQ_YEAR);
+        }, 1400);
       }
     }
     return pre.then(function () {
@@ -1172,17 +1177,19 @@ function semView(m, day, year) {
       return Promise.all([svc.getCharacteristic(SEM_NOTIFY), svc.getCharacteristic(SEM_WRITE)]);
     }).then(function (ch) {
       tx = ch[1];
-      var semDumps = 0, semLastHex = {}, semLastAt = {};
+      var semDumps = 0, semLastHex = {}, semLastAt = {}, badLogged = 0;
       var handler = function (ev) {
         var v = ev.target.value;
         var bytes = Array.prototype.slice.call(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
         if (rawLogged < 4) { rawLogged++; log('Stecker Rohdaten (' + bytes.length + ' Byte): ' + hexOf(bytes)); }
         var frames;
+        var badBefore = asm.bad;
         try { frames = asm.push(bytes); } catch (x) { log('Stecker Auswertung: ' + explain(x)); return; }
+        if (asm.bad > badBefore && badLogged < 8) { badLogged++; log('Stecker: Daten verworfen (Prüfsumme), Meldung: ' + hexOf(bytes)); }
         frames.forEach(function (f) {
           if (!dumped[f.cmd]) { dumped[f.cmd] = true; log('Stecker Befehl 0x' + f.cmd.toString(16) + ' (' + f.data.length + ' Byte): ' + hexOf(f.data)); }
-          /* Zur Auswertung: Messwerte und Tagesverlauf bei jeder Änderung ins Protokoll (höchstens alle 20 s, max. 40 Einträge) */
-          if ((f.cmd === 0x04 || f.cmd === 0x0A || f.cmd === 0x0C) && semDumps < 40) {
+          /* Zur Auswertung: Tages- und Jahresverlauf bei jeder Änderung ins Protokoll (höchstens alle 20 s, max. 40 Einträge) */
+          if ((f.cmd === 0x0A || f.cmd === 0x0C) && semDumps < 40) {
             var hx = hexOf(f.data), nowT = Date.now();
             if (hx !== semLastHex[f.cmd] && nowT - (semLastAt[f.cmd] || 0) >= 20000) {
               semLastHex[f.cmd] = hx; semLastAt[f.cmd] = nowT; semDumps++;
@@ -1213,6 +1220,7 @@ function semView(m, day, year) {
             if (dd) { rec.semDay = dd; } else { log('Stecker: Tagesdaten zu kurz (' + f.data.length + ' Byte)'); }
           }
           if (f.cmd === 0x0C) {
+            rec.semYearAsked = 0;
             var yy = decodeSemYear(f.data);
             if (yy) { rec.semYear = yy; } else { log('Stecker: Jahresdaten zu kurz (' + f.data.length + ' Byte)'); }
           }
